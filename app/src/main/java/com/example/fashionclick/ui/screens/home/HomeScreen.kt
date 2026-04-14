@@ -1,0 +1,286 @@
+package com.example.fashionclick.ui.screens.home
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.example.fashionclick.R
+import com.example.fashionclick.model.*
+import com.example.fashionclick.ui.components.ProductCard
+import com.example.fashionclick.ui.theme.PrimaryPink
+import com.example.fashionclick.ui.theme.SecondaryBlack
+import com.example.fashionclick.ui.theme.SurfaceLight
+import com.example.fashionclick.ui.theme.TextPrimaryLight
+import com.example.fashionclick.viewmodel.HomeViewModel
+import kotlinx.coroutines.delay
+
+@Composable
+fun HomeScreen(
+    viewModel: HomeViewModel = viewModel(), 
+    onProductClick: (String) -> Unit = {},
+    onWishlistClick: () -> Unit = {},
+    onCategoryClick: (String) -> Unit = {}
+) {
+    val banners by viewModel.banners.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val featuredProducts by viewModel.featuredProducts.collectAsState()
+    val trendingProducts by viewModel.trendingProducts.collectAsState()
+    val wishlistItems by viewModel.wishlistItems.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    if (isLoading && banners.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = PrimaryPink)
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(SurfaceLight)
+        ) {
+            // Option 4: Left-aligned Premium Design with Icons
+            HomeAppBar(onWishlistClick = onWishlistClick)
+
+            // Scrollable Content
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+                    Column {
+                        if (banners.isNotEmpty()) {
+                            BannerCarousel(banners)
+                        }
+                        Spacer(modifier = Modifier.height(24.dp))
+                        if (categories.isNotEmpty()) {
+                            CategoriesSection(
+                                categories = categories,
+                                onCategoryClick = onCategoryClick
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(32.dp))
+                        SectionTitle("Featured Products")
+                        FeaturedProductsSection(
+                            products = featuredProducts, 
+                            onProductClick = onProductClick,
+                            wishlistItems = wishlistItems,
+                            onWishlistToggle = { viewModel.toggleWishlist(it) }
+                        )
+                        Spacer(modifier = Modifier.height(32.dp))
+
+                        SectionTitle("Trending Styles")
+                    }
+                }
+
+                items(trendingProducts) { product ->
+                    ProductCard(
+                        product = product, 
+                        modifier = Modifier.fillMaxWidth(), 
+                        onClick = { onProductClick(product.id) },
+                        isWishlisted = wishlistItems.any { it.id == product.id },
+                        onWishlistClick = { viewModel.toggleWishlist(product) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeAppBar(onWishlistClick: () -> Unit = {}) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.White,
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Circular Logo
+                Image(
+                    painter = painterResource(id = R.drawable.ic_logo),
+                    contentDescription = "App Logo",
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                )
+            }
+
+            // High-end icons like Myntra/Ajio
+            Row {
+                IconButton(onClick = onWishlistClick) {
+                    Icon(Icons.Outlined.FavoriteBorder, contentDescription = "Wishlist", tint = SecondaryBlack)
+                }
+                IconButton(onClick = { /* Notifications logic */ }) {
+                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", tint = SecondaryBlack)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BannerCarousel(banners: List<Banner>) {
+    val pagerState = rememberPagerState(pageCount = { banners.size })
+
+    LaunchedEffect(banners) {
+        if (banners.isNotEmpty()) {
+            while (true) {
+                delay(3000)
+                val nextPage = (pagerState.currentPage + 1) % banners.size
+                pagerState.animateScrollToPage(nextPage)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            .clip(RoundedCornerShape(16.dp))
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            AsyncImage(
+                model = banners[page].imageUrl,
+                contentDescription = banners[page].title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Pager Indicators
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            repeat(banners.size) { iteration ->
+                val color = if (pagerState.currentPage == iteration) PrimaryPink else Color.White.copy(alpha = 0.5f)
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CategoriesSection(
+    categories: List<Category>,
+    onCategoryClick: (String) -> Unit = {}
+) {
+    val mainCategories = categories.filter { it.parentId == null }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        items(mainCategories) { category ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clickable { onCategoryClick(category.id) }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(70.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Color.LightGray.copy(alpha = 0.2f), CircleShape) // Subtle ring
+                ) {
+                    AsyncImage(
+                        model = category.imageUrl,
+                        contentDescription = category.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = category.title,
+                    fontSize = 13.sp,
+                    color = TextPrimaryLight,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FeaturedProductsSection(
+    products: List<Product>, 
+    onProductClick: (String) -> Unit = {},
+    wishlistItems: List<Product> = emptyList(),
+    onWishlistToggle: (Product) -> Unit = {}
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)
+    ) {
+        items(products) { product ->
+            ProductCard(
+                product = product, 
+                onClick = { onProductClick(product.id) },
+                isWishlisted = wishlistItems.any { it.id == product.id },
+                onWishlistClick = { onWishlistToggle(product) }
+            )
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(title: String) {
+    Text(
+        text = title,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = TextPrimaryLight,
+        modifier = Modifier.padding(horizontal = 0.dp, vertical = 8.dp)
+    )
+}
