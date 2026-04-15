@@ -43,12 +43,26 @@ class HomeViewModel : ViewModel() {
     val wishlistItems: StateFlow<List<Product>> = _wishlistItems.asStateFlow()
 
     private var wishlistListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var addressListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var ordersListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var notifListener: com.google.firebase.firestore.ListenerRegistration? = null
+
+    private val _addresses = MutableStateFlow<List<Address>>(emptyList())
+    val addresses: StateFlow<List<Address>> = _addresses.asStateFlow()
+
+    private val _orders = MutableStateFlow<List<Order>>(emptyList())
+    val orders: StateFlow<List<Order>> = _orders.asStateFlow()
+
+    private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
+    val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
 
     init {
-        // First fetch to see if data exists
         fetchData()
         observeCart()
         observeWishlist()
+        observeAddresses()
+        observeOrders()
+        seedNotificationsIfEmpty()
     }
 
     fun observeCart() {
@@ -131,8 +145,8 @@ class HomeViewModel : ViewModel() {
                 val productsTask = firestore.collection("products").get().await()
                 val allProducts = productsTask.toObjects(Product::class.java)
                 _allProducts.value = allProducts
-                _featuredProducts.value = allProducts.take(12)
-                _trendingProducts.value = allProducts
+                _featuredProducts.value = allProducts.filter { it.isFeatured }
+                _trendingProducts.value = allProducts.filter { !it.isFeatured }
 
                 val brandsTask = firestore.collection("brands").get().await()
                 _popularBrands.value = brandsTask.toObjects(Brand::class.java)
@@ -227,10 +241,164 @@ class HomeViewModel : ViewModel() {
     fun clearUserData() {
         _cartItems.value = emptyList()
         _wishlistItems.value = emptyList()
-        cartListener?.remove()
-        cartListener = null
-        wishlistListener?.remove()
-        wishlistListener = null
+        _addresses.value = emptyList()
+        _orders.value = emptyList()
+        _notifications.value = emptyList()
+        cartListener?.remove(); cartListener = null
+        wishlistListener?.remove(); wishlistListener = null
+        addressListener?.remove(); addressListener = null
+        ordersListener?.remove(); ordersListener = null
+        notifListener?.remove(); notifListener = null
+    }
+
+    // ── Address CRUD ──────────────────────────────────────────────
+
+    fun observeAddresses() {
+        val uid = auth.currentUser?.uid ?: return
+        addressListener?.remove()
+        addressListener = firestore.collection("users").document(uid).collection("addresses")
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) _addresses.value = snap.toObjects(Address::class.java)
+            }
+    }
+
+    fun addAddress(address: Address, onResult: (Boolean) -> Unit = {}) {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch {
+            try {
+                val ref = firestore.collection("users").document(uid).collection("addresses").document()
+                val newAddr = address.copy(id = ref.id)
+                // If this is first address or marked default, clear other defaults first
+                if (newAddr.isDefault) {
+                    _addresses.value.forEach { existing ->
+                        if (existing.isDefault) {
+                            firestore.collection("users").document(uid)
+                                .collection("addresses").document(existing.id)
+                                .update("isDefault", false).await()
+                        }
+                    }
+                }
+                ref.set(newAddr).await()
+                onResult(true)
+            } catch (e: Exception) { onResult(false) }
+        }
+    }
+
+    fun deleteAddress(addressId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch {
+            try {
+                firestore.collection("users").document(uid).collection("addresses")
+                    .document(addressId).delete().await()
+            } catch (e: Exception) { android.util.Log.e("HVM", "deleteAddress: ${e.message}") }
+        }
+    }
+
+    fun setDefaultAddress(addressId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch {
+            try {
+                val batch = firestore.batch()
+                _addresses.value.forEach { addr ->
+                    val ref = firestore.collection("users").document(uid)
+                        .collection("addresses").document(addr.id)
+                    batch.update(ref, "isDefault", addr.id == addressId)
+                }
+                batch.commit().await()
+            } catch (e: Exception) { android.util.Log.e("HVM", "setDefault: ${e.message}") }
+        }
+    }
+
+    // ── Orders ───────────────────────────────────────────────────
+
+    fun observeOrders() {
+        val uid = auth.currentUser?.uid ?: return
+        ordersListener?.remove()
+        ordersListener = firestore.collection("users").document(uid).collection("orders")
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    val raw = snap.toObjects(Order::class.java)
+                    _orders.value = raw.sortedByDescending { it.orderDate }
+                }
+            }
+    }
+
+    fun placeOrder(cartItems: List<CartItem>, address: Address?, onResult: (Boolean) -> Unit = {}) {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch {
+            try {
+                val orderProducts = cartItems.map { ci ->
+                    OrderProduct(
+                        productId = ci.product.id,
+                        title = ci.product.title,
+                        imageUrl = ci.product.imageUrl,
+                        brand = ci.product.brand,
+                        finalPrice = ci.product.finalPrice,
+                        quantity = ci.quantity,
+                        size = ci.size,
+                        colorHex = ci.colorHex
+                    )
+                }
+                val total = cartItems.sumOf { it.product.finalPrice * it.quantity }
+                val ref = firestore.collection("users").document(uid).collection("orders").document()
+                val order = Order(
+                    id = ref.id,
+                    products = orderProducts,
+                    total = total,
+                    status = "Processing",
+                    orderDate = System.currentTimeMillis(),
+                    deliveryAddress = address?.let { "${it.addressLine1}, ${it.city}, ${it.state} - ${it.pincode}" } ?: ""
+                )
+                ref.set(order).await()
+                // Clear cart after order
+                cartItems.forEach { ci ->
+                    val cartId = "${ci.product.id}_${ci.size}_${ci.colorHex.replace("#", "")}"
+                    firestore.collection("users").document(uid).collection("cart")
+                        .document(cartId).delete().await()
+                }
+                onResult(true)
+            } catch (e: Exception) { onResult(false) }
+        }
+    }
+
+    // ── Notifications ─────────────────────────────────────────────
+
+    private fun seedNotificationsIfEmpty() {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch {
+            try {
+                val snap = firestore.collection("users").document(uid).collection("notifications").get().await()
+                if (snap.isEmpty) {
+                    val defaults = listOf(
+                        AppNotification(id = "n1", title = "Welcome to FashionClick! 🎉", body = "Explore thousands of products from top brands.", type = "system", timestamp = System.currentTimeMillis() - 86400000L),
+                        AppNotification(id = "n2", title = "Exclusive Offer", body = "Get 20% off on your first order. Use code FIRST20.", type = "offer", timestamp = System.currentTimeMillis() - 3600000L),
+                        AppNotification(id = "n3", title = "New Arrivals", body = "Check out the latest summer collection from Zara & H&M.", type = "offer", timestamp = System.currentTimeMillis())
+                    )
+                    defaults.forEach { notif ->
+                        firestore.collection("users").document(uid).collection("notifications")
+                            .document(notif.id).set(notif).await()
+                    }
+                }
+                notifListener?.remove()
+                notifListener = firestore.collection("users").document(uid).collection("notifications")
+                    .addSnapshotListener { snap2, _ ->
+                        if (snap2 != null) {
+                            val list = snap2.toObjects(AppNotification::class.java)
+                            _notifications.value = list.sortedByDescending { it.timestamp }
+                        }
+                    }
+            } catch (e: Exception) { android.util.Log.e("HVM", "seedNotif: ${e.message}") }
+        }
+    }
+
+    fun markNotificationRead(notifId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch {
+            try {
+                firestore.collection("users").document(uid).collection("notifications")
+                    .document(notifId).update("isRead", true).await()
+            } catch (e: Exception) { android.util.Log.e("HVM", "markRead: ${e.message}") }
+        }
     }
 
     // --- Wishlist Management ---

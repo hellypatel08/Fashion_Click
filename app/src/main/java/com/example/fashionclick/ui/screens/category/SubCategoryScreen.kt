@@ -1,7 +1,5 @@
 package com.example.fashionclick.ui.screens.category
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,12 +19,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.fashionclick.model.Category
+import com.example.fashionclick.model.Product
 import com.example.fashionclick.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,6 +32,7 @@ import com.example.fashionclick.ui.theme.*
 fun SubCategoryScreen(
     parentCategory: Category,
     subCategories: List<Category>,
+    allProducts: List<Product> = emptyList(),
     onBack: () -> Unit,
     onSubCategoryClick: (Category) -> Unit
 ) {
@@ -66,7 +65,7 @@ fun SubCategoryScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { /* Open Filters */ }) {
+                    IconButton(onClick = { }) {
                         Icon(Icons.Default.FilterList, contentDescription = "Filter")
                     }
                 },
@@ -88,7 +87,9 @@ fun SubCategoryScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
                 placeholder = { Text("Search in ${parentCategory.title}") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = PrimaryPink) },
+                leadingIcon = {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = PrimaryPink)
+                },
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -102,13 +103,20 @@ fun SubCategoryScreen(
             // Subcategories Grid
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filteredSubCategories) { sub ->
-                    SubCategoryCard(sub = sub, onClick = { onSubCategoryClick(sub) })
+                    val previewProducts = allProducts
+                        .filter { it.subCategoryId == sub.id }
+                        .take(2)
+                    SubCategoryCard(
+                        sub = sub,
+                        previewProducts = previewProducts,
+                        onClick = { onSubCategoryClick(sub) }
+                    )
                 }
             }
         }
@@ -116,35 +124,94 @@ fun SubCategoryScreen(
 }
 
 @Composable
-fun SubCategoryCard(sub: Category, onClick: () -> Unit) {
+fun SubCategoryCard(
+    sub: Category,
+    previewProducts: List<Product> = emptyList(),
+    onClick: () -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column {
+            // ── Main cover image ──────────────────────────────────
             AsyncImage(
                 model = sub.imageUrl,
                 contentDescription = sub.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
+                    .height(130.dp)
                     .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             )
-            Text(
-                text = sub.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimaryLight,
-                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            // ── Product preview thumbnails (up to 2) ──────────────
+            if (previewProducts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    previewProducts.forEach { product ->
+                        AsyncImage(
+                            model = product.imageUrl,
+                            contentDescription = product.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFF5F5F5))
+                        )
+                    }
+                    // Filler box when only 1 product
+                    if (previewProducts.size == 1) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFEEEEEE)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("More +", fontSize = 11.sp, color = Color.Gray)
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // ── Title row ─────────────────────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = sub.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimaryLight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "›",
+                    fontSize = 20.sp,
+                    color = PrimaryPink,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

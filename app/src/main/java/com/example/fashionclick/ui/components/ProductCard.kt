@@ -108,6 +108,19 @@ fun ProductCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
+                // NEW Badge
+                if (product.isNew) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .background(Color(0xFF4CAF50), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text("NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
                 // Discount Badge
                 if (product.discountPercentage > 0) {
                     Box(

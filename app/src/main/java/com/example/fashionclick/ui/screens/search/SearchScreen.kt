@@ -47,7 +47,8 @@ import com.example.fashionclick.viewmodel.HomeViewModel
 fun SearchScreen(
     viewModel: HomeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     onProductClick: (String) -> Unit = {},
-    onCategoryClick: (String) -> Unit = {}
+    onCategoryClick: (String) -> Unit = {},
+    onBrandClick: (String) -> Unit = {}
 ) {
     val categories by viewModel.categories.collectAsState()
     val trendingProducts by viewModel.trendingProducts.collectAsState()
@@ -299,10 +300,11 @@ fun SearchScreen(
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             rowBrands.forEach { brand ->
-                                                Card(
+                                            Card(
                                                     modifier = Modifier
                                                         .weight(1f)
-                                                        .height(110.dp),
+                                                        .height(110.dp)
+                                                        .clickable { onBrandClick(brand.name) },
                                                     shape = RoundedCornerShape(16.dp),
                                                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                                                 ) {

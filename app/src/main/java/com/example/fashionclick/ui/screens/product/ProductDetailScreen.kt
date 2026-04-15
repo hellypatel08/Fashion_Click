@@ -46,10 +46,13 @@ private val BrandBrown    = Color(0xFF7B5C3E)
 private val ChipSelected  = Color(0xFF4A2E1A)
 private val ChipUnselected = Color(0xFFF0EBE4)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductDetailScreen(
     product: Product,
+    allProducts: List<Product> = emptyList(),
     onBack: () -> Unit,
+    onProductClick: (String) -> Unit = {},
     onAddToCart: (Product, Int, String, String) -> Unit = { _, _, _, _ -> },
     isWishlisted: Boolean = false,
     onToggleWishlist: (Product) -> Unit = {}
@@ -58,7 +61,24 @@ fun ProductDetailScreen(
     var selectedColorIdx by remember { mutableStateOf(0) }
     var descExpanded    by remember { mutableStateOf(false) }
     var addedToCart     by remember { mutableStateOf(false) }
+    var showSizeGuide   by remember { mutableStateOf(false) }
+    var primaryImage    by remember { mutableStateOf(product.imageUrl) }
     val scrollState = rememberScrollState()
+
+    val galleryUrls = remember(product) {
+        if (product.imageUrls.isNotEmpty()) {
+            product.imageUrls
+        } else {
+            // Generate varied image locks for same keyword/category
+            listOf(
+                product.imageUrl,
+                product.imageUrl.replace(Regex("lock=\\d+"), "lock=1"),
+                product.imageUrl.replace(Regex("lock=\\d+"), "lock=2"),
+                product.imageUrl.replace(Regex("lock=\\d+"), "lock=3"),
+                product.imageUrl.replace(Regex("lock=\\d+"), "lock=4")
+            )
+        }
+    }
 
     val sizes = product.sizes.ifEmpty { listOf("S", "M", "L", "XL", "XXL", "XXXL") }
     val colors = product.colors.ifEmpty {
@@ -93,7 +113,7 @@ fun ProductDetailScreen(
                     .height(420.dp)
             ) {
                 AsyncImage(
-                    model = product.imageUrl,
+                    model = primaryImage,
                     contentDescription = product.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -135,8 +155,8 @@ fun ProductDetailScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed((0..4).toList()) { index, _ ->
-                    val selected = index == 0
+                itemsIndexed(galleryUrls) { index, url ->
+                    val selected = primaryImage == url
                     Box(
                         modifier = Modifier
                             .size(64.dp)
@@ -146,23 +166,14 @@ fun ProductDetailScreen(
                                 color = if (selected) BrandBrown else Color.Transparent,
                                 shape = RoundedCornerShape(10.dp)
                             )
+                            .clickable { primaryImage = url }
                     ) {
                         AsyncImage(
-                            model = product.imageUrl,
+                            model = url,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
-                        if (index == 4) {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(0.5f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("+10", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            }
-                        }
                     }
                 }
             }
@@ -239,7 +250,20 @@ fun ProductDetailScreen(
                 Spacer(Modifier.height(20.dp))
 
                 // Size selector
-                Text("Select Size", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimaryLight)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Select Size", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimaryLight)
+                    Text(
+                        "Size Guide 📏",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryPink,
+                        modifier = Modifier.clickable { showSizeGuide = true }
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(sizes) { index, size ->
@@ -299,6 +323,28 @@ fun ProductDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+                HorizontalDivider(color = Color(0xFFEEEEEE))
+                Spacer(Modifier.height(16.dp))
+
+                // You May Also Like Section
+                val relatedProducts = remember(allProducts) {
+                    allProducts.filter { it.subCategoryId == product.subCategoryId && it.id != product.id }.take(6)
+                }
+                if (relatedProducts.isNotEmpty()) {
+                    Text("You May Also Like", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimaryLight)
+                    Spacer(Modifier.height(12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        items(relatedProducts.size) { i ->
+                            val relatedProduct = relatedProducts[i]
+                            com.example.fashionclick.ui.components.ProductCard(
+                                product = relatedProduct,
+                                onClick = { onProductClick(relatedProduct.id) },
+                                isWishlisted = false
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(32.dp))
+                }
             }
         }
 
@@ -423,6 +469,45 @@ fun ProductDetailScreen(
                         fontSize = 15.sp
                     )
                 }
+            }
+        }
+    }
+
+    // Modal Size Guide
+    if (showSizeGuide) {
+        ModalBottomSheet(
+            onDismissRequest = { showSizeGuide = false },
+            containerColor = Color.White
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Text("Size Guide", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimaryLight)
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth().background(Color(0xFFEEEEEE)).padding(12.dp)) {
+                    Text("Size", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Text("Chest (in)", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Text("Length (in)", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                }
+                val demoSizes = listOf(
+                    Triple("S", "38", "27"),
+                    Triple("M", "40", "28"),
+                    Triple("L", "42", "29"),
+                    Triple("XL", "44", "30"),
+                    Triple("XXL", "46", "31")
+                )
+                demoSizes.forEach { (size, chest, length) ->
+                    HorizontalDivider(color = Color(0xFFEEEEEE))
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(size, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(chest, modifier = Modifier.weight(1f))
+                        Text(length, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }

@@ -11,9 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +29,7 @@ import com.example.fashionclick.model.Product
 import com.example.fashionclick.ui.theme.*
 import com.example.fashionclick.viewmodel.HomeViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WishlistScreen(
     viewModel: HomeViewModel,
@@ -37,46 +37,131 @@ fun WishlistScreen(
 ) {
     val items by viewModel.wishlistItems.collectAsState()
 
+    // Size selector bottom sheet
+    var sizeSheetProduct by remember { mutableStateOf<Product?>(null) }
+    var selectedSize by remember { mutableStateOf("") }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // Size picker sheet
+    sizeSheetProduct?.let { product ->
+        ModalBottomSheet(
+            onDismissRequest = { sizeSheetProduct = null; selectedSize = "" },
+            sheetState = sheetState,
+            containerColor = Color.White,
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 12.dp, bottom = 6.dp)
+                        .width(40.dp)
+                        .height(4.dp)
+                        .background(Color.LightGray, RoundedCornerShape(2.dp))
+                )
+            }
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 40.dp)) {
+                Text(
+                    "Select Size",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextPrimaryLight,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                )
+                val sizes = product.sizes.ifEmpty { listOf("XS", "S", "M", "L", "XL", "XXL") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    sizes.forEach { size ->
+                        val isSelected = selectedSize == size
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(
+                                    if (isSelected) PrimaryPink else Color(0xFFF5F5F5),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { selectedSize = size },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                size,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) Color.White else TextPrimaryLight
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                val defaultColor = product.colors.firstOrNull() ?: "#000000"
+                Button(
+                    onClick = {
+                        if (selectedSize.isNotEmpty()) {
+                            viewModel.addToCart(product, 1, selectedSize, defaultColor)
+                            sizeSheetProduct = null
+                            selectedSize = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(50.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (selectedSize.isEmpty()) Color.LightGray else PrimaryPink
+                    ),
+                    enabled = selectedSize.isNotEmpty()
+                ) {
+                    Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (selectedSize.isEmpty()) "Select a size first" else "Add to Cart",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(SurfaceLight)
     ) {
-        // App Bar
+        // ── App Bar ────────────────────────────────────────────────
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = Color.White,
-            shadowElevation = 1.dp
+            shadowElevation = 2.dp
         ) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "My Wishlist",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    "My Wishlist",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     color = TextPrimaryLight
                 )
+                if (items.isNotEmpty()) {
+                    Text(
+                        "${items.size} item${if (items.size > 1) "s" else ""}",
+                        fontSize = 13.sp,
+                        color = TextSecondaryLight
+                    )
+                }
             }
         }
 
+        // ── Filter chips ───────────────────────────────────────────
         var selectedFilter by remember { mutableStateOf("All") }
-        val filters = listOf("All", "Jacket", "Shirt", "Pant", "T-Shirt")
-        
-        val filteredItems = if (selectedFilter == "All") {
-            items
-        } else {
-            items.filter { it.title.contains(selectedFilter, ignoreCase = true) || it.categoryLabel.contains(selectedFilter, ignoreCase = true) }
-        }
+        val filters = listOf("All") + items.map { it.categoryLabel }.distinct().filter { it.isNotEmpty() }.take(5)
 
-        // Filter Chips
+        val filteredItems = if (selectedFilter == "All") items
+        else items.filter { it.categoryLabel == selectedFilter }
+
         LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -84,9 +169,9 @@ fun WishlistScreen(
                 FilterChip(
                     selected = selectedFilter == filter,
                     onClick = { selectedFilter = filter },
-                    label = { Text(filter) },
+                    label = { Text(filter, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Color(0xFF6D4C41),
+                        selectedContainerColor = PrimaryPink,
                         selectedLabelColor = Color.White,
                         containerColor = Color.White
                     ),
@@ -101,33 +186,33 @@ fun WishlistScreen(
         }
 
         if (filteredItems.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FavoriteBorder,
-                        contentDescription = null,
-                        tint = Color(0xFFE0E0E0),
-                        modifier = Modifier.size(80.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(110.dp)
+                            .background(PrimaryPink.copy(alpha = 0.08f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FavoriteBorder,
+                            contentDescription = null,
+                            tint = PrimaryPink.copy(alpha = 0.35f),
+                            modifier = Modifier.size(55.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
                     Text(
-                        text = "Your Wishlist is Empty",
+                        text = if (selectedFilter == "All") "Your Wishlist is Empty" else "No items in $selectedFilter",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimaryLight
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Save items that you love in your wishlist to find them easily later.",
+                        text = "Tap ♡ on any product to save it here.",
                         fontSize = 14.sp,
-                        color = TextSecondaryLight,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        color = TextSecondaryLight
                     )
                 }
             }
@@ -135,15 +220,16 @@ fun WishlistScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(filteredItems) { product ->
+                items(filteredItems, key = { it.id }) { product ->
                     WishlistItemCard(
                         product = product,
                         onRemove = { viewModel.toggleWishlist(product) },
-                        onClick = { onProductClick(product.id) }
+                        onClick = { onProductClick(product.id) },
+                        onAddToCart = { sizeSheetProduct = product; selectedSize = "" }
                     )
                 }
             }
@@ -155,7 +241,8 @@ fun WishlistScreen(
 fun WishlistItemCard(
     product: Product,
     onRemove: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onAddToCart: () -> Unit = {}
 ) {
     Card(
         modifier = Modifier
@@ -176,25 +263,23 @@ fun WishlistItemCard(
                         .height(180.dp)
                         .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 )
-                
                 // Remove button
                 IconButton(
                     onClick = onRemove,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(28.dp)
-                        .background(Color.White.copy(alpha = 0.8f), CircleShape)
+                        .padding(6.dp)
+                        .size(30.dp)
+                        .background(Color.White.copy(alpha = 0.92f), CircleShape)
                 ) {
                     Icon(
-                        Icons.Default.Close,
+                        Icons.Default.Favorite,
                         contentDescription = "Remove",
                         modifier = Modifier.size(16.dp),
-                        tint = SecondaryBlack
+                        tint = PrimaryPink
                     )
                 }
-                
-                // Discount Badge
+                // Discount badge
                 if (product.discountPercentage > 0) {
                     Box(
                         modifier = Modifier
@@ -203,26 +288,16 @@ fun WishlistItemCard(
                             .background(PrimaryPink, RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text(
-                            "${product.discountPercentage}% OFF",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("${product.discountPercentage}% OFF", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(product.brand, fontSize = 11.sp, color = PrimaryPink, fontWeight = FontWeight.Bold)
                 Text(
-                    text = product.brand,
-                    fontSize = 12.sp,
-                    color = PrimaryPink,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = product.title,
-                    fontSize = 14.sp,
+                    product.title,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimaryLight,
                     maxLines = 1,
@@ -230,21 +305,29 @@ fun WishlistItemCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "₹${product.finalPrice.toInt()}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimaryLight
-                    )
+                    Text("₹${product.finalPrice.toInt()}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimaryLight)
                     if (product.discountPercentage > 0) {
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "₹${product.regularPrice.toInt()}",
-                            fontSize = 12.sp,
+                            "₹${product.regularPrice.toInt()}",
+                            fontSize = 11.sp,
                             color = Color.Gray,
-                            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
+                            textDecoration = TextDecoration.LineThrough
                         )
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                // Add to Cart button
+                Button(
+                    onClick = onAddToCart,
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandDarkBrown),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Default.AddShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add to Cart", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
