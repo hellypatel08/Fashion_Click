@@ -69,9 +69,19 @@ fun HomeScreen(
         allProducts.filter { it.discountPercentage >= 20 }.sortedByDescending { it.discountPercentage }.take(10)
     }
 
-    if (isLoading && banners.isEmpty()) {
+    // Show spinner if loading OR if data hasn't arrived yet (covers seeding race condition)
+    if (isLoading || (banners.isEmpty() && allProducts.isEmpty())) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = PrimaryPink)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = PrimaryPink, strokeWidth = 3.dp)
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Loading FashionClick...",
+                    fontSize = 14.sp,
+                    color = PrimaryPink,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     } else {
         Column(
@@ -113,16 +123,20 @@ fun HomeScreen(
                                 onCategoryClick = onCategoryClick
                             )
                         }
-                        Spacer(modifier = Modifier.height(28.dp))
-                        SectionTitle("Featured Products")
-                        FeaturedProductsSection(
-                            products = featuredProducts,
-                            onProductClick = onProductClick,
-                            wishlistItems = wishlistItems,
-                            onWishlistToggle = { viewModel.toggleWishlist(it) }
-                        )
-                        Spacer(modifier = Modifier.height(28.dp))
-                        SectionTitle("Trending Styles")
+                        if (featuredProducts.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(28.dp))
+                            SectionTitle("Featured Products")
+                            FeaturedProductsSection(
+                                products = featuredProducts,
+                                onProductClick = onProductClick,
+                                wishlistItems = wishlistItems,
+                                onWishlistToggle = { viewModel.toggleWishlist(it) }
+                            )
+                        }
+                        if (trendingProducts.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(28.dp))
+                            SectionTitle("Trending Styles")
+                        }
                     }
                 }
 

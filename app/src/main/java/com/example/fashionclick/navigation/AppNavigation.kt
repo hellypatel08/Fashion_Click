@@ -57,6 +57,8 @@ fun AppNavigation() {
                 onLoginSuccess = {
                     homeViewModel.observeCart()
                     homeViewModel.observeWishlist()
+                    homeViewModel.observeAddresses()
+                    homeViewModel.observeOrders()
                     navController.navigate("dashboard") {
                         popUpTo("login") { inclusive = true }
                     }
@@ -71,6 +73,8 @@ fun AppNavigation() {
                 onSignupSuccess = {
                     homeViewModel.observeCart()
                     homeViewModel.observeWishlist()
+                    homeViewModel.observeAddresses()
+                    homeViewModel.observeOrders()
                     navController.navigate("dashboard") {
                         popUpTo("signup") { inclusive = true }
                     }
@@ -104,7 +108,9 @@ fun AppNavigation() {
                 onNavigateToNotifications = { navController.navigate("notifications") },
                 onNavigateToCheckout = { navController.navigate("checkout") },
                 onNavigateToReviews = { navController.navigate("reviews") },
-                onNavigateToPayments = { navController.navigate("payments") }
+                onNavigateToPayments = { navController.navigate("payments") },
+                onNavigateToHelp = { navController.navigate("help") },
+                onNavigateToAbout = { navController.navigate("about") }
             )
         }
 
@@ -182,6 +188,16 @@ fun AppNavigation() {
                 paymentMethods = payments,
                 onAddPaymentMethod = { profileViewModel.addPaymentMethod(it) },
                 onDeletePaymentMethod = { profileViewModel.deletePaymentMethod(it) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("help") {
+            com.example.fashionclick.ui.screens.profile.HelpSupportScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("about") {
+            com.example.fashionclick.ui.screens.profile.AboutScreen(
                 onBack = { navController.popBackStack() }
             )
         }

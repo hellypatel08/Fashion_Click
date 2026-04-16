@@ -104,7 +104,8 @@ fun AddressScreen(
                         onAddAddress(newAddress)
                         showAddSheet = false
                     },
-                    onCancel = { showAddSheet = false }
+                    onCancel = { showAddSheet = false },
+                    isFirstAddress = addresses.isEmpty()  // auto-default when no addresses yet
                 )
             }
         }
@@ -204,7 +205,11 @@ fun AddressCard(
 }
 
 @Composable
-fun AddAddressForm(onSave: (Address) -> Unit, onCancel: () -> Unit) {
+fun AddAddressForm(
+    onSave: (Address) -> Unit,
+    onCancel: () -> Unit,
+    isFirstAddress: Boolean = false  // auto-default when no addresses exist
+) {
     var fullName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var line1 by remember { mutableStateOf("") }
@@ -213,7 +218,8 @@ fun AddAddressForm(onSave: (Address) -> Unit, onCancel: () -> Unit) {
     var state by remember { mutableStateOf("") }
     var pincode by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("Home") }
-    var isDefault by remember { mutableStateOf(false) }
+    // Auto-default if this is the first address
+    var isDefault by remember { mutableStateOf(isFirstAddress) }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 40.dp)
@@ -247,9 +253,22 @@ fun AddAddressForm(onSave: (Address) -> Unit, onCancel: () -> Unit) {
         }
         AddressTextField("Pincode", pincode, KeyboardType.Number) { pincode = it }
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { isDefault = !isDefault }) {
-            Checkbox(checked = isDefault, onCheckedChange = { isDefault = it }, colors = CheckboxDefaults.colors(checkedColor = PrimaryPink))
-            Text("Set as default address", fontSize = 14.sp, color = TextPrimaryLight)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable(enabled = !isFirstAddress) { isDefault = !isDefault }
+        ) {
+            Checkbox(
+                checked = isDefault,
+                onCheckedChange = { if (!isFirstAddress) isDefault = it },
+                colors = CheckboxDefaults.colors(checkedColor = PrimaryPink),
+                enabled = !isFirstAddress
+            )
+            Column {
+                Text("Set as default address", fontSize = 14.sp, color = TextPrimaryLight)
+                if (isFirstAddress) {
+                    Text("(Auto-set as default — first address)", fontSize = 11.sp, color = TextSecondaryLight)
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

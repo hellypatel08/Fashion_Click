@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,9 +58,20 @@ fun DashboardScreen(
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToCheckout: () -> Unit = {},
     onNavigateToReviews: () -> Unit = {},
-    onNavigateToPayments: () -> Unit = {}
+    onNavigateToPayments: () -> Unit = {},
+    onNavigateToHelp: () -> Unit = {},
+    onNavigateToAbout: () -> Unit = {}
 ) {
-    var selectedItem by remember { mutableStateOf<BottomNavItem>(BottomNavItem.Home) }
+    // rememberSaveable persists across Compose Navigation recomposition (remember resets)
+    var selectedRoute by rememberSaveable { mutableStateOf(BottomNavItem.Home.route) }
+    // val recomputed on every recomposition — valid in a function (get() is class-only)
+    val selectedItem: BottomNavItem = when (selectedRoute) {
+        BottomNavItem.Search.route   -> BottomNavItem.Search
+        BottomNavItem.Wishlist.route -> BottomNavItem.Wishlist
+        BottomNavItem.Cart.route     -> BottomNavItem.Cart
+        BottomNavItem.Profile.route  -> BottomNavItem.Profile
+        else                         -> BottomNavItem.Home
+    }
 
     val cartItems by homeViewModel.cartItems.collectAsState()
     val cartCount = cartItems.size
@@ -96,7 +108,7 @@ fun DashboardScreen(
                     )
                     NavigationBarItem(
                         selected = isSelected,
-                        onClick = { selectedItem = item },
+                        onClick = { selectedRoute = item.route },
                         icon = {
                             BadgedBox(
                                 badge = {
@@ -145,7 +157,7 @@ fun DashboardScreen(
                 BottomNavItem.Home -> HomeScreen(
                     viewModel = homeViewModel,
                     onProductClick = onProductClick,
-                    onWishlistClick = { selectedItem = BottomNavItem.Wishlist },
+                    onWishlistClick = { selectedRoute = BottomNavItem.Wishlist.route },
                     onCategoryClick = onCategoryClick
                 )
                 BottomNavItem.Search -> SearchScreen(
@@ -171,7 +183,9 @@ fun DashboardScreen(
                     onNavigateToAddresses = onNavigateToAddresses,
                     onNavigateToNotifications = onNavigateToNotifications,
                     onNavigateToReviews = onNavigateToReviews,
-                    onNavigateToPayments = onNavigateToPayments
+                    onNavigateToPayments = onNavigateToPayments,
+                    onNavigateToHelp = onNavigateToHelp,
+                    onNavigateToAbout = onNavigateToAbout
                 )
             }
         }
@@ -187,7 +201,9 @@ fun ProfileScreen(
     onNavigateToAddresses: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToReviews: () -> Unit,
-    onNavigateToPayments: () -> Unit
+    onNavigateToPayments: () -> Unit,
+    onNavigateToHelp: () -> Unit,
+    onNavigateToAbout: () -> Unit
 ) {
     val user = remember { FirebaseAuth.getInstance().currentUser }
     val userName = user?.displayName?.takeIf { it.isNotBlank() } ?: "Fashion Enthusiast"
@@ -303,8 +319,8 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         ProfileMenuSection(title = "Help") {
-            ProfileMenuItem(icon = Icons.Outlined.HelpOutline, label = "Help & Support", subtitle = "FAQs, chat & call") {}
-            ProfileMenuItem(icon = Icons.Outlined.Info, label = "About FashionClick", subtitle = "Version 1.0.0") {}
+            ProfileMenuItem(icon = Icons.Outlined.HelpOutline, label = "Help & Support", subtitle = "FAQs, chat & call", onClick = onNavigateToHelp)
+            ProfileMenuItem(icon = Icons.Outlined.Info, label = "About FashionClick", subtitle = "Version 1.0.0", onClick = onNavigateToAbout)
         }
 
         Spacer(modifier = Modifier.height(20.dp))

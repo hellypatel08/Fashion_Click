@@ -101,28 +101,22 @@ class HomeViewModel : ViewModel() {
 
             try {
                 val snapshot = firestore.collection("products").get().await()
-                val firstDoc = snapshot.documents.firstOrNull()
-                val existingImageUrl = firstDoc?.getString("imageUrl") ?: ""
-
-                // Also check brands for old SVG/wikimedia logos
                 val brandSnapshot = firestore.collection("brands").get().await()
-                val firstBrand = brandSnapshot.documents.firstOrNull()
-                val existingLogoUrl = firstBrand?.getString("logoUrl") ?: ""
+                val existingLogoUrl = brandSnapshot.documents.firstOrNull()?.getString("logoUrl") ?: ""
 
-                // Re-seed if: DB empty, old Unsplash URLs, OR old Wikimedia SVG brand logos
+                // Re-seed only if: DB is empty, or has old wikimedia/svg logos
                 val needsReseed = snapshot.isEmpty
-                    || !existingImageUrl.contains("pexels.com")
                     || existingLogoUrl.contains("wikimedia")
                     || existingLogoUrl.contains(".svg")
-                
+
                 if (needsReseed) {
+                    // clearAndSeedDatabase is a suspend function — await it fully before fetching
+                    var seedSuccess = false
                     com.example.fashionclick.utils.MockDataSeeder.clearAndSeedDatabase { success ->
-                        if (success) {
-                            fetchFromFirebaseAfterSeed()
-                        } else {
-                            _isLoading.value = false
-                        }
+                        seedSuccess = success
                     }
+                    // After seeder callback completes, fetch fresh data
+                    fetchFromFirebaseAfterSeed()
                 } else {
                     fetchFromFirebaseAfterSeed()
                 }
@@ -132,6 +126,7 @@ class HomeViewModel : ViewModel() {
             }
         }
     }
+
     
     private fun fetchFromFirebaseAfterSeed() {
         viewModelScope.launch {
@@ -145,8 +140,10 @@ class HomeViewModel : ViewModel() {
                 val productsTask = firestore.collection("products").get().await()
                 val allProducts = productsTask.toObjects(Product::class.java)
                 _allProducts.value = allProducts
-                _featuredProducts.value = allProducts.filter { it.isFeatured }
-                _trendingProducts.value = allProducts.filter { !it.isFeatured }
+                // Split: top-discounted = featured section, rest = trending
+                val sortedByDiscount = allProducts.sortedByDescending { it.discountPercentage }
+                _featuredProducts.value = sortedByDiscount.take(6)   // top 6 discounted as featured
+                _trendingProducts.value = sortedByDiscount.drop(6)   // rest as trending
 
                 val brandsTask = firestore.collection("brands").get().await()
                 _popularBrands.value = brandsTask.toObjects(Brand::class.java)
@@ -429,5 +426,8 @@ class HomeViewModel : ViewModel() {
         super.onCleared()
         cartListener?.remove()
         wishlistListener?.remove()
+        addressListener?.remove()
+        ordersListener?.remove()
+        notifListener?.remove()
     }
 }
